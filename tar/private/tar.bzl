@@ -472,6 +472,9 @@ def _tar_impl(ctx):
         outputs = [out],
         arguments = [args],
         mnemonic = "Tar",
+        # libarchive renders some timestamps through localtime(), Pin it for so the host's zone would doesn't leak
+        # into the output bytes. "UTC0" is the POSIX form, which needs no tzdata.
+        env = {"TZ": "UTC0"},
         unused_inputs_list = unused_inputs_file,
         toolchain = TAR_TOOLCHAIN_TYPE,
         tools = [ctx.executable.compressor] if ctx.executable.compressor else [],
@@ -762,7 +765,11 @@ tar_lib = struct(
 )
 
 tar = rule(
-    doc = "Rule that executes BSD `tar`. Most users should use the [`tar`](#tar) macro, rather than load this directly.",
+    doc = """\
+Rule that executes BSD `tar`. Most users should use the [`tar`](#tar) macro, rather than load this directly.
+
+BSD tar always runs in the UTC timezone, regardless of the build host's, so any local times it writes do not vary between hosts.
+""",
     implementation = tar_lib.implementation,
     attrs = tar_lib.attrs,
     toolchains = [

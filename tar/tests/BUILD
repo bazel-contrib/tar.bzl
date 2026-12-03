@@ -1059,3 +1059,27 @@ assert_tar_listing(
         "-rwxr-xr-x  0 0      0          28 Jan  1  2023 home/app/nested_dir26/subdir/nested.txt",
     ],
 )
+
+#############
+# Example 27: reproducible zip output.
+# Pass `--format=zip` through `args`, and set `compress = ""` since zip compresses its own entries
+# (the macro otherwise gzips in opt mode). The rule runs bsdtar in UTC, so the zip's MS-DOS
+# timestamps, which carry no timezone, don't depend on the build host's timezone.
+tar(
+    name = "tar27",
+    srcs = ["src_file"],
+    out = "27.zip",
+    args = ["--format=zip"],
+    compress = "",
+    mtree = [
+        "src_file uid=0 gid=0 time=1672560000 mode=0644 type=file content=$(location src_file)",
+    ],
+)
+
+assert_tar_listing(
+    name = "test27_zip",
+    actual = "tar27",
+    expected = [
+        "-rw-r--r--  0 0      0          21 Jan  1  2023 src_file",
+    ],
+)
