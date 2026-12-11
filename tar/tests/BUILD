@@ -1,10 +1,11 @@
 load("@bazel_lib//lib:copy_directory.bzl", "copy_directory")
 load("@bazel_lib//lib:diff_test.bzl", "diff_test")
 load("@bazel_lib//lib:testing.bzl", "assert_archive_contains")
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:native_binary.bzl", "native_binary")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
-load("@tar.bzl", "mtree_mutate", "mtree_spec", "tar")
+load("@tar.bzl", "mtree_mutate", "mtree_spec", "mutate", "tar")
 load(":asserts.bzl", "assert_tar_listing", "assert_unused_listing")
 load(":cross_repo_symlink.bzl", "cross_repo_symlink")
 load(":directory.bzl", "directory")
@@ -1058,4 +1059,27 @@ assert_tar_listing(
         "drwxr-xr-x  0 0      0           0 Jan  1  2023 home/app/nested_dir26/subdir/",
         "-rwxr-xr-x  0 0      0          28 Jan  1  2023 home/app/nested_dir26/subdir/nested.txt",
     ],
+)
+
+# Example 27: tar(mutate = ...) passes the common attributes (testonly, tags, ...) to the
+# generated <name>__mutated target too. Without that, analysis fails: the non-testonly
+# __mutated target depends on the testonly mtree_spec.
+write_file(
+    name = "testonly_src27",
+    testonly = True,
+    out = "27.txt",
+    content = ["27"],
+)
+
+tar(
+    name = "tar27",
+    testonly = True,
+    srcs = [":testonly_src27"],
+    out = "27.tar",
+    mutate = mutate(package_dir = "app"),
+)
+
+build_test(
+    name = "test27_mutate_inherits_common_attributes",
+    targets = [":tar27"],
 )
