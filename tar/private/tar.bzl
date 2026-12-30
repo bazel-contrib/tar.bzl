@@ -285,10 +285,10 @@ def _is_unused_inputs_enabled(attr):
 def _is_unprunable(file):
     # Some input files cannot be pruned because their name will be misinterpreted by Bazel when reading the unused_inputs_list.
     #   * Filenames containing newlines will be mangled in the line-oriented format of the file.
-    #   * Filenames with leading or trailing whitespace will be mangled by the call to String.trim().
+    #   * String.trim() removes leading or trailing characters up to and including ASCII space.
     # ref https://github.com/bazelbuild/bazel/blob/678b01a512c0b28c87067cdf5a4e0224a82716c0/src/main/java/com/google/devtools/build/lib/analysis/actions/StarlarkAction.java#L357
     p = file.path
-    return p[0].isspace() or p[-1].isspace() or "\n" in p or "\r" in p
+    return p[0] <= " " or p[-1] <= " " or "\n" in p or "\r" in p
 
 def _fmt_pruanble_inputs_line(file):
     if _is_unprunable(file):
@@ -350,6 +350,9 @@ def _configured_unused_inputs_file(ctx, srcs, keep):
     #
     # Comparison and filtering of PRUNABLE_INPUTS is performed in the vis-encoded representation, stored in field 1,
     # before being written out in the un-vis-encoded form Bazel understands, from field 2.
+    # Use the same key for sort and join. Sorting whole records can misorder keys
+    # that extend a prefix with e.g. a tab. The explicit separator also keeps join
+    # from collapsing repeated spaces in a raw path and naming a different input.
     #
     # Note: bsdtar (libarchive) accepts both content= and contents= to identify source file:
     # ref https://github.com/libarchive/libarchive/blob/a90e9d84ec147be2ef6a720955f3b315cb54bca3/libarchive/archive_read_support_format_mtree.c#L1640
@@ -361,8 +364,8 @@ def _configured_unused_inputs_file(ctx, srcs, keep):
         inputs = [prunable_inputs, keep_inputs, ctx.file.mtree],
         tools = [coreutils],
         command = '''
-            "$COREUTILS" join -v 1                                                            \\
-                <("$COREUTILS" sort -u "$PRUNABLE_INPUTS")                                    \\
+            "$COREUTILS" join -t ' ' -v 1                                                     \\
+                <("$COREUTILS" sort -u -t ' ' -k1,1 "$PRUNABLE_INPUTS")                       \\
                 <("$COREUTILS" sort -u                                                        \\
                     <(grep -o '\\bcontents\\?=\\S*' "$MTREE" | "$COREUTILS" cut -d'=' -f 2-)  \\
                     "$KEEP_INPUTS"                                                            \\
