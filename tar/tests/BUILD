@@ -9,6 +9,7 @@ load(":asserts.bzl", "assert_tar_listing", "assert_unused_listing")
 load(":cross_repo_symlink.bzl", "cross_repo_symlink")
 load(":directory.bzl", "directory")
 load(":node_modules_tree.bzl", "node_modules_tree")
+load(":pruning_inputs.bzl", "pruning_inputs")
 load(":runfiles_symlinks.bzl", "runfiles_symlinks")
 
 # The examples below work with both source files and generated files.
@@ -1057,5 +1058,54 @@ assert_tar_listing(
         "drwxr-xr-x  0 0      0           0 Jan  1  2023 home/app/nested_dir26/",
         "drwxr-xr-x  0 0      0           0 Jan  1  2023 home/app/nested_dir26/subdir/",
         "-rwxr-xr-x  0 0      0          28 Jan  1  2023 home/app/nested_dir26/subdir/nested.txt",
+    ],
+)
+
+#############
+# Example 27: the unused list must not name a used input after field splitting,
+# sorting a prefix next to a control character, or Bazel trimming a line.
+pruning_inputs(
+    name = "used27",
+    paths = [
+        "a b.txt",
+        "prefix",
+        "z",
+    ],
+)
+
+pruning_inputs(
+    name = "unused27",
+    paths = [
+        "a  b.txt",
+        "prefix\tx",
+        "prefix\001",
+    ],
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
+mtree_spec(
+    name = "mtree27",
+    srcs = [":used27"],
+)
+
+tar(
+    name = "tar27",
+    srcs = [
+        ":unused27",
+        ":used27",
+    ],
+    compute_unused_inputs = 1,
+    mtree = ":mtree27",
+)
+
+assert_unused_listing(
+    name = "test_unused_inputs_preserve_paths",
+    actual = ":tar27",
+    expected = [
+        "tar/tests/a  b.txt",
+        "tar/tests/prefix\tx",
     ],
 )
