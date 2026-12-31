@@ -10,6 +10,7 @@ load(":asserts.bzl", "assert_tar_listing", "assert_unused_listing")
 load(":cross_repo_symlink.bzl", "cross_repo_symlink")
 load(":directory.bzl", "directory")
 load(":node_modules_tree.bzl", "node_modules_tree")
+load(":pruning_inputs.bzl", "pruning_inputs")
 load(":runfiles_symlinks.bzl", "runfiles_symlinks")
 
 # The examples below work with both source files and generated files.
@@ -1061,25 +1062,75 @@ assert_tar_listing(
     ],
 )
 
-# Example 27: tar(mutate = ...) passes the common attributes (testonly, tags, ...) to the
-# generated <name>__mutated target too. Without that, analysis fails: the non-testonly
-# __mutated target depends on the testonly mtree_spec.
-write_file(
-    name = "testonly_src27",
-    testonly = True,
-    out = "27.txt",
-    content = ["27"],
+#############
+# Example 27: the unused list must not name a used input after field splitting,
+# sorting a prefix next to a control character, or Bazel trimming a line.
+pruning_inputs(
+    name = "used27",
+    paths = [
+        "a b.txt",
+        "prefix",
+        "z",
+    ],
+)
+
+pruning_inputs(
+    name = "unused27",
+    paths = [
+        "a  b.txt",
+        "prefix\tx",
+        "prefix\001",
+    ],
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
+mtree_spec(
+    name = "mtree27",
+    srcs = [":used27"],
 )
 
 tar(
     name = "tar27",
+    srcs = [
+        ":unused27",
+        ":used27",
+    ],
+    compute_unused_inputs = 1,
+    mtree = ":mtree27",
+)
+
+assert_unused_listing(
+    name = "test_unused_inputs_preserve_paths",
+    actual = ":tar27",
+    expected = [
+        "tar/tests/a  b.txt",
+        "tar/tests/prefix\tx",
+    ],
+)
+
+#############
+# Example 28: tar(mutate = ...) passes the common attributes (testonly, tags, ...) to the
+# generated <name>__mutated target too. Without that, analysis fails: the non-testonly
+# __mutated target depends on the testonly mtree_spec.
+write_file(
+    name = "testonly_src28",
     testonly = True,
-    srcs = [":testonly_src27"],
-    out = "27.tar",
+    out = "28.txt",
+    content = ["28"],
+)
+
+tar(
+    name = "tar28",
+    testonly = True,
+    srcs = [":testonly_src28"],
+    out = "28.tar",
     mutate = mutate(package_dir = "app"),
 )
 
 build_test(
-    name = "test27_mutate_inherits_common_attributes",
-    targets = [":tar27"],
+    name = "test28_mutate_inherits_common_attributes",
+    targets = [":tar28"],
 )
