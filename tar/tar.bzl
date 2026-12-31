@@ -143,7 +143,15 @@ def tar(name, mtree = "auto", mutate = None, include_runfiles = None, stamp = 0,
         if mutate:
             if partial.is_instance(mutate):
                 mutated_mtree_target = "{}__mutated".format(name)
-                partial.call(mutate, name = mutated_mtree_target, mtree = mtree_target)
+
+                # Like the mtree_spec above, so that e.g. tags = ["manual"] or testonly cover the
+                # whole chain. Attributes given to mutate() itself take precedence.
+                common_attrs = {
+                    k: v
+                    for k, v in propagate_common_rule_attributes(kwargs).items()
+                    if k not in mutate.kwargs
+                }
+                partial.call(mutate, name = mutated_mtree_target, mtree = mtree_target, **common_attrs)
                 mtree_target = mutated_mtree_target
             else:
                 fail("mutate must be a partial")
